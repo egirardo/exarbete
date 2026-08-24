@@ -100,6 +100,7 @@ export default {
     },
   },
   created() {
+    localStorage.removeItem("cartData");
     localStorage.removeItem("cart");
     const sessionId = this.$route.query.session_id;
     if (sessionId) {

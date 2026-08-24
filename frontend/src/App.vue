@@ -23,6 +23,13 @@ import HeaderNav from "./components/HeaderNavigation.vue";
 import PopupComponent from "./components/LogoutPopup.vue";
 import FooterComponent from "./components/FooterComponent.vue";
 import ShoppingCart from "./components/ShoppingCart.vue";
+import {
+  CART_STORAGE_KEY,
+  CART_TTL_MS,
+  buildCartData,
+  getRemainingCartMs,
+  parseStoredCart,
+} from "@/utils/cartExpiry";
 
 export default {
   name: "App",
@@ -31,6 +38,12 @@ export default {
     PopupComponent,
     FooterComponent,
     ShoppingCart,
+  },
+  data() {
+    return {
+      cartExpiryTimeoutId: null,
+      isHydratingCart: true,
+    };
   },
   computed: {
     ...mapState(["isPopupVisible", "isCartVisible"]),
@@ -42,14 +55,66 @@ export default {
     closeCart() {
       this.$store.dispatch("closeCart");
     },
+    clearScheduledCartExpiry() {
+      if (this.cartExpiryTimeoutId) {
+        clearTimeout(this.cartExpiryTimeoutId);
+        this.cartExpiryTimeoutId = null;
+      }
+    },
+    scheduleCartExpiry(delayMs) {
+      this.clearScheduledCartExpiry();
+      this.cartExpiryTimeoutId = setTimeout(() => {
+        this.$store.commit("clearCart");
+      }, delayMs);
+    },
+    saveCartWithExpiry(cartItems) {
+      if (!Array.isArray(cartItems) || cartItems.length === 0) {
+        this.clearScheduledCartExpiry();
+        localStorage.removeItem(CART_STORAGE_KEY);
+        return;
+      }
+
+      const cartData = buildCartData(cartItems, CART_TTL_MS);
+
+      localStorage.setItem(CART_STORAGE_KEY, JSON.stringify(cartData));
+      this.scheduleCartExpiry(CART_TTL_MS);
+    },
+    loadCartWithExpiry() {
+      const raw = localStorage.getItem(CART_STORAGE_KEY);
+      if (!raw) {
+        return [];
+      }
+
+      const cartData = parseStoredCart(raw);
+      if (!cartData) {
+        localStorage.removeItem(CART_STORAGE_KEY);
+        return [];
+      }
+
+      const timeLeft = getRemainingCartMs(cartData);
+      if (timeLeft > 0) {
+        this.scheduleCartExpiry(timeLeft);
+        return cartData.items;
+      }
+
+      localStorage.removeItem(CART_STORAGE_KEY);
+      return [];
+    },
   },
 
   // Load cart from localStorage when the app is mounted
   mounted() {
-    const savedCart = JSON.parse(localStorage.getItem("cart"));
-    if (savedCart) {
-      this.$store.commit("setCart", savedCart); // Commit the saved cart to Vuex store
+    const savedCart = this.loadCartWithExpiry();
+    if (savedCart.length > 0) {
+      this.$store.commit("setCart", savedCart);
     }
+    this.$nextTick(() => {
+      this.isHydratingCart = false;
+    });
+  },
+
+  beforeUnmount() {
+    this.clearScheduledCartExpiry();
   },
 
   // Watch the Vuex cart state and sync with localStorage
@@ -58,8 +123,11 @@ export default {
     "$store.state.cart": {
       // When the cart changes, this handler will run
       handler(newCart) {
+        if (this.isHydratingCart) {
+          return;
+        }
         // Save the new cart to localStorage
-        localStorage.setItem("cart", JSON.stringify(newCart));
+        this.saveCartWithExpiry(newCart);
       },
       deep: true, // Watch for changes in nested properties of the cart (e.g., item quantity)
     },

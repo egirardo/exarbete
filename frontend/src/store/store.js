@@ -143,6 +143,7 @@ export const store = new Vuex.Store({
     },
     clearCart(state) {
       state.cart = [];
+      localStorage.removeItem("cartData");
       localStorage.removeItem("cart");
     },
   },

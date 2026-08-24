@@ -58,6 +58,7 @@
       </div>
       <div class="cart-summary">
         <h3>SUMMA: {{ totalPrice.toFixed(2) }} kr</h3>
+        <h4>Din varukorg kommer att tömmas om: {{ getRemainingCartText }}</h4>
         <button @click="handleCheckout">TILL KASSAN</button>
         <ul>
           <li><img :src="visa" alt="" /></li>
@@ -75,6 +76,10 @@ import visa from "../assets/payment/visa.svg";
 import mastercard from "../assets/payment/mastercard.svg";
 import { mapState, mapMutations } from "vuex";
 import Swal from "sweetalert2";
+import {
+  parseStoredCart,
+  CART_STORAGE_KEY,
+} from "@/utils/cartExpiry";
 
 export default {
   name: "ShoppingCart",
@@ -82,6 +87,8 @@ export default {
     return {
       visa,
       mastercard,
+      nowMs: Date.now(),
+      countdownIntervalId: null,
     };
   },
   computed: {
@@ -91,6 +98,28 @@ export default {
     },
     totalPrice() {
       return this.$store.getters.cartTotalPrice;
+    },
+    getRemainingCartText() {
+      const raw = localStorage.getItem(CART_STORAGE_KEY);
+      const cartData = parseStoredCart(raw);
+
+      if (!cartData) {
+        return "Ingen aktiv timer";
+      }
+
+      const remainingMs = Math.max(0, cartData.expiry - this.nowMs);
+      if (remainingMs <= 0) {
+        return "Ingen aktiv timer";
+      }
+
+      const remainingHours = Math.floor(remainingMs / (1000 * 60 * 60));
+      const remainingMinutes = Math.floor(
+        (remainingMs % (1000 * 60 * 60)) / (1000 * 60)
+      );
+      const remainingSeconds = Math.floor((remainingMs % (1000 * 60)) / 1000);
+
+      return `${remainingHours}h ${remainingMinutes}m ${remainingSeconds}s`;
+
     },
   },
 
@@ -206,6 +235,18 @@ export default {
         this.enableOutsideClick();
       }
     },
+  },
+  
+  mounted() {
+    this.nowMs = Date.now();
+    this.countdownIntervalId = setInterval(() => {
+      this.nowMs = Date.now();
+    }, 1000);
+  },
+
+  beforeUnmount() {
+    clearInterval(this.countdownIntervalId);
+    this.countdownIntervalId = null;
   },
 };
 </script>
