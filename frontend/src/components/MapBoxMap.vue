@@ -16,7 +16,8 @@ export default {
   props: {
     accessToken: {
       type: String,
-      required: true,
+      required: false,
+      default: "",
     },
     center: {
       type: Array,
@@ -31,6 +32,10 @@ export default {
     };
   },
   mounted() {
+    if (!this.accessToken) {
+      return;
+    }
+    
     mapboxgl.accessToken = this.accessToken;
 
     this.map = new mapboxgl.Map({
