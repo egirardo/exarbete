@@ -37,7 +37,7 @@ Detta kommer prompta dig till en setup sida som loggar in dig och genererar en l
 Kör sedan för att sätta igång deras webhook forwarded för att kunna testa betalningarna lokalt:
 
 ```bash
- stripe listen --forward-to localhost:3000/webhook
+ stripe listen --forward-to localhost:3001/webhook
 ```
 
 ## Techstak
